@@ -1,23 +1,26 @@
 /* Service worker versionné — change CACHE (et les ?v=) pour invalider l’ancien cache. */
-const CACHE = 'lt-camille-v10';
+const CACHE = 'lt-camille-v11';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=lt-camille-v10',
-  './js/main.js?v=lt-camille-v10',
-  './js/save.js?v=lt-camille-v10',
-  './js/quiz.js?v=lt-camille-v10',
-  './js/audio.js?v=lt-camille-v10',
-  './js/chapters.js?v=lt-camille-v10',
-  './js/chapters/content.js?v=lt-camille-v10',
-  './js/logic/formula.js?v=lt-camille-v10',
-  './js/logic/engine.js?v=lt-camille-v10',
-  './js/logic/proofs.js?v=lt-camille-v10',
-  './js/proofplay.js?v=lt-camille-v10',
-  './js/ui/art.js?v=lt-camille-v10',
-  './js/ui/assets.js?v=lt-camille-v10',
-  './js/ui/motion.js?v=lt-camille-v10',
-  './js/ui/treeview.js?v=lt-camille-v10',
+  './style.css?v=lt-camille-v11',
+  './js/main.js?v=lt-camille-v11',
+  './js/save.js?v=lt-camille-v11',
+  './js/quiz.js?v=lt-camille-v11',
+  './js/audio.js?v=lt-camille-v11',
+  './js/chapters.js?v=lt-camille-v11',
+  './js/chapters/content.js?v=lt-camille-v11',
+  './js/logic/formula.js?v=lt-camille-v11',
+  './js/logic/engine.js?v=lt-camille-v11',
+  './js/logic/proofs.js?v=lt-camille-v11',
+  './js/proofplay.js?v=lt-camille-v11',
+  './js/ui/art.js?v=lt-camille-v11',
+  './js/ui/assets.js?v=lt-camille-v11',
+  './js/ui/motion.js?v=lt-camille-v11',
+  './js/ui/treeview.js?v=lt-camille-v11',
+  './js/liens.js?v=lt-camille-v11',
+  './liens.css?v=lt-camille-v11',
+  './liens.json',
   './assets/audio/music-loop.mp3',
   './simple/index.html',
   './favicon.svg',
@@ -36,14 +39,26 @@ const ASSETS = [
   './assets/art/ch5-why-it-matters.webp',
 ];
 
+// Un .js/.css/.json vide (ex. déploiement GitHub Pages raté) n’est jamais mis en cache.
+const CODE = /\.(js|css|json)$/;
+async function isEmpty(url, r) {
+  if (!CODE.test(new URL(url, location.href).pathname)) return false;
+  if (r.headers.get('content-length') === '0') return true;
+  return (await r.clone().arrayBuffer()).byteLength === 0;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
       // cache: 'reload' → on contourne le cache HTTP pour ne pas précacher un vieux module.
-      await Promise.all(
-        ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined)),
-      );
+      for (const url of ASSETS) {
+        const req = new Request(url, { cache: 'reload' });
+        const res = await fetch(req);
+        // Fichier de base absent ou vide : l’installation échoue, l’ancienne version reste en place.
+        if (!res.ok || (await isEmpty(req.url, res))) throw new Error('install : fichier absent ou vide ' + url);
+        await cache.put(req, res);
+      }
       await self.skipWaiting();
     })(),
   );
@@ -52,7 +67,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))),
+      // Seulement les anciens caches de ce jeu : les autres applis du site gardent les leurs.
+      Promise.all(keys.filter((k) => k.startsWith('lt-camille-') && k !== CACHE).map((k) => caches.delete(k))),
     ).then(() => self.clients.claim()),
   );
 });
@@ -65,8 +81,8 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetched = fetch(req)
-        .then((res) => {
-          if (res && res.ok && res.status === 200) {
+        .then(async (res) => {
+          if (res && res.ok && res.status === 200 && !(await isEmpty(req.url, res))) {
             const copy = res.clone();
             caches.open(CACHE).then((cache) => cache.put(req, copy));
           }

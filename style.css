@@ -813,3 +813,20 @@ html.rm *, html.rm *::before, html.rm *::after { animation-duration: .01ms !impo
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+
+/* Liens avec les autres applis (liens.css) : couleurs de Logic Theorist · Camille (v11). */
+:root {
+  --lk-bg: var(--card); --lk-fg: var(--ink); --lk-muted: var(--ink-soft);
+  --lk-line: var(--cream-dark); --lk-card: var(--cream-2);
+  --lk-accent: var(--sage-ink); --lk-accent-bg: var(--sage-deep); --lk-on-accent: #fff;
+  --lk-hist: #8a4b12; --lk-logic: #2f6b3a; --lk-peda: #3c5a8a;
+}
+#main > .lk-sec, #main > .lk-const { background: var(--card); }
+.lk-st-ok { color: var(--ok); } .lk-st-lock { color: #7a4b16; } .lk-st-read { color: var(--ink-soft); }
+.fiche-tile { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; padding: 10px; border-radius: 12px; border: 1px solid var(--cream-dark); background: var(--cream); }
+.fiche-tile .rule-icon { flex: none; width: 32px; height: 32px; }
+.fiche-goal { font-size: 1.15rem; margin: 8px 0; }
+.fiche-ax { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.fiche-ax li { padding: 8px 10px; border-radius: 10px; background: var(--cream); }
+.fiche-sep { border: 0; border-top: 1px solid var(--cream-dark); margin: 14px 0; }
+.fiche-note { margin-top: 12px; }

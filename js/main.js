@@ -6,7 +6,8 @@
 
 import { CHAPTERS, BADGE_INFO } from './chapters.js';
 import { CH1, CH2, CH3, CH5 } from './chapters/content.js';
-import { PROOFS, BONUS_PROOFS, findProof, pretty, proofCardTitle, proofHeading } from './logic/proofs.js';
+import { PROOFS, BONUS_PROOFS, AXIOM_LABELS, findProof, pretty, proofCardTitle, proofHeading } from './logic/proofs.js';
+import { initLiens, section, constellation, parseHash, noteRetour, placeRetour } from './liens.js';
 import { RULE_LABELS, tryRule } from './logic/engine.js';
 import { parse } from './logic/formula.js';
 import {
@@ -44,7 +45,7 @@ import { renderTree } from './ui/treeview.js';
 import { installAudioLifecycle, configureAudio, sfx, audioState } from './audio.js';
 import * as motion from './ui/motion.js';
 
-const APP_VERSION = 'lt-camille-v10';
+const APP_VERSION = 'lt-camille-v11';
 const RULES = ['substitution', 'detachment', 'chain'];
 
 let state = {
@@ -213,6 +214,7 @@ function headerTitle() {
   if (state.screen === 'ch4hub' || state.screen === 'proof') return 'Ch. 4 · Prouve comme LT';
   if (state.screen === 'badges') return 'Carnet de badges';
   if (state.screen === 'about') return 'Réglages et à propos';
+  if (state.screen === 'fiche') return 'Fiche à lire';
   return 'Logic Theorist';
 }
 
@@ -1104,6 +1106,164 @@ function renderAbout(root) {
   ]));
 }
 
+
+/* ---------- liens avec les 2 autres applis de Camille (ajout v11) ----------
+ * Lien profond : #/<vue>/<élément>[?de=<appli>&retour=<élément>].
+ * Un chapitre ou une preuve s'ouvre en « fiche à lire » : elle ne débloque rien et n'écrit jamais
+ * dans la sauvegarde. Le bouton de la fiche ouvre le vrai chapitre ou la vraie preuve seulement
+ * s'ils sont déjà ouverts dans la partie. */
+const AXIOM_NAMES = { A1: 'Tautologie', A2: 'Addition', A3: 'Permutation', A4: 'Association', A5: 'Sommation' };
+const FICHE_SVG = {
+  ok: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  read: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>',
+};
+function chapterLocked(id) {
+  const ch = CHAPTERS.find((c) => c.id === id);
+  return !!ch && ch.num > 1 && !state.save.completed['ch' + (ch.num - 1)] && !state.save.completed[id];
+}
+function proofListOf(id) { return PROOFS.some((p) => p.id === id) ? PROOFS : BONUS_PROOFS; }
+function proofLocked(id) {
+  const list = proofListOf(id);
+  const idx = list.findIndex((p) => p.id === id);
+  return chapterLocked('ch4') || (idx > 0 && !state.save.proofs[list[idx - 1].id]);
+}
+function ficheStatus(kind, text) {
+  return el('p', { className: 'lk-fiche-status lk-st-' + kind, html: FICHE_SVG[kind] }, [el('span', { text })]);
+}
+const READ_ONLY = 'Fiche à lire, ouverte par un lien : elle ne change rien à ta partie.';
+function openChapterAt(id, pageIndex) {
+  openChapter(id, { intro: false });
+  const content = contentFor(id);
+  if (content && pageIndex > 0 && pageIndex < content.pages.length) {
+    state.pageIndex = pageIndex;
+    render({ dir: 'forward' });
+  }
+}
+function pageBlock(page, { tile = null } = {}) {
+  const out = [];
+  if (page.kind === 'story') for (const para of page.body.split('\n\n')) out.push(el('p', { className: 'story', text: para }));
+  if (page.kind === 'quiz') {
+    out.push(el('p', { className: 'story question', text: page.question }));
+    out.push(el('p', { className: 'meta', text: 'Les réponses sont dans le chapitre.' }));
+  }
+  if (page.kind === 'tiles') {
+    out.push(el('p', { className: 'story', text: page.body }));
+    for (const t of page.tiles) {
+      if (tile && t.id !== tile) continue;
+      out.push(el('div', { className: 'fiche-tile' + (t.id === tile ? ' lk-hl-soft' : '') }, [
+        el('span', { className: 'rule-icon', html: ruleIcon(t.id) }),
+        el('span', {}, [el('strong', { text: t.label }), el('span', { className: 'meta', text: ' ' + t.demo })]),
+      ]));
+    }
+  }
+  return out;
+}
+function renderFiche(root) {
+  const f = state.fiche || {};
+  const card = el('section', { className: 'card page-card fiche' });
+  const actions = el('div', { className: 'pager' });
+  if (f.kind === 'chap') {
+    const ch = CHAPTERS.find((c) => c.id === f.ch);
+    const content = contentFor(f.ch);
+    const locked = chapterLocked(f.ch);
+    const tilesIdx = content.pages.findIndex((p) => p.kind === 'tiles');
+    const pages = f.tile ? [content.pages[tilesIdx]] : f.page != null ? [content.pages[f.page]] : content.pages.filter((p) => p.kind !== 'quiz');
+    card.append(
+      el('p', { className: 'eyebrow', text: 'Chapitre ' + ch.num + ' · ' + ch.title }),
+      el('h2', { text: f.tile ? content.pages[tilesIdx].tiles.find((t) => t.id === f.tile).label : f.page != null ? content.pages[f.page].title : ch.title }),
+      state.save.completed[f.ch] ? ficheStatus('ok', 'Chapitre déjà terminé') : locked ? ficheStatus('lock', 'Ce chapitre s’ouvre quand le chapitre ' + (ch.num - 1) + ' est terminé') : ficheStatus('read', 'Chapitre ouvert'),
+    );
+    pages.forEach((p, i) => {
+      if (f.page == null && !f.tile && pages.length > 1) card.append(el('h3', { text: p.title }));
+      card.append(...pageBlock(p, { tile: f.tile }));
+      if (i < pages.length - 1) card.append(el('hr', { className: 'fiche-sep' }));
+    });
+    if (!locked) actions.append(el('button', { type: 'button', className: 'primary big', onClick: () => openChapterAt(f.ch, f.tile ? tilesIdx : f.page || 0) }, ['Lire ce chapitre', el('span', { className: 'btn-arrow', text: '→', 'aria-hidden': 'true' })]));
+  } else if (f.kind === 'proof') {
+    const p = findProof(f.id);
+    const bonus = isBonus(p);
+    const done = !!state.save.proofs[p.id];
+    const locked = proofLocked(p.id);
+    card.append(
+      el('p', { className: 'eyebrow', text: bonus ? 'Chapitre 4 · Atelier libre (bonus)' : 'Chapitre 4 · Prouve comme LT' }),
+      el('h2', { className: 'math', text: proofHeading(p) + ' · ' + proofCardTitle(p).replace(p.code, '').trim() }),
+      done ? ficheStatus('ok', 'Déjà prouvée') : locked ? ficheStatus('lock', chapterLocked('ch4') ? 'Le chapitre 4 s’ouvre quand le chapitre 3 est terminé' : 'Elle s’ouvre quand la preuve d’avant est faite') : ficheStatus('read', 'Pas encore prouvée'),
+      el('p', { className: 'fiche-goal math', text: (p.goalDisplay || pretty(p.goal)).replace(/\s*\[.*\]\s*$/, '') }),
+      el('p', { className: 'story', text: p.blurb }),
+    );
+    if (!locked) actions.append(el('button', { type: 'button', className: 'primary big', onClick: () => { go('ch4hub'); openProof(p.id); } }, [done ? 'Refaire cette preuve' : 'Faire cette preuve', el('span', { className: 'btn-arrow', text: '→', 'aria-hidden': 'true' })]));
+  } else if (f.kind === 'axiomes') {
+    const locked = chapterLocked('ch4');
+    card.append(
+      el('p', { className: 'eyebrow', text: 'Chapitre 4 · Prouve comme LT' }),
+      el('h2', { text: 'Les 5 axiomes de départ' }),
+      locked ? ficheStatus('lock', 'Le chapitre 4 s’ouvre quand le chapitre 3 est terminé') : ficheStatus('read', 'Chapitre 4 ouvert'),
+      el('p', { className: 'story', text: 'LT part toujours de ces 5 axiomes des Principia (A1 à A5), puis applique ses règles pour arriver au but.' }),
+      el('ul', { className: 'fiche-ax' }, Object.entries(AXIOM_LABELS).map(([k, v]) => el('li', {}, [el('strong', { text: k + ' · ' + AXIOM_NAMES[k] }), el('span', { className: 'math', text: ' ' + v })]))),
+    );
+    if (!locked) actions.append(el('button', { type: 'button', className: 'primary big', onClick: () => go('ch4hub') }, ['Aller au chapitre 4', el('span', { className: 'btn-arrow', text: '→', 'aria-hidden': 'true' })]));
+  }
+  card.append(el('p', { className: 'meta fiche-note', text: READ_ONLY }));
+  root.append(card);
+  actions.prepend(el('button', { type: 'button', className: 'ghost', onClick: goHome }, ['Accueil']));
+  root.append(actions);
+}
+
+let lkRouted = null;
+function lkAnchors() {
+  if (state.screen === 'home') return ['accueil'];
+  if (state.screen === 'ch4hub') return ['ch4'];
+  if (state.screen === 'fiche') return state.fiche ? [state.fiche.anchor] : [];
+  if (state.screen === 'chapter') {
+    const content = contentFor(state.chapterId);
+    const page = content?.pages[state.pageIndex];
+    if (!page) return [];
+    const a = [state.chapterId + '/' + (state.pageIndex + 1), state.chapterId];
+    if (page.kind === 'tiles') for (const t of page.tiles) a.push(state.chapterId + '/' + t.id);
+    return a;
+  }
+  if (state.screen === 'proof') {
+    const p = findProof(state.proofId);
+    // Pendant la première tentative, rien ne détourne de la preuve : liens seulement une fois prouvée.
+    if (!p || !(state.save.proofs[p.id] || goalReached(p, state.proofLines))) return [];
+    return [(isBonus(p) ? 'libre/' : 'ch4/') + p.id];
+  }
+  return [];
+}
+function liensAfterRender(main) {
+  // Sortie de l'écran ouvert par le lien : on nettoie l'adresse (un rechargement repart de l'accueil).
+  if (location.hash.startsWith('#/') && state.screen !== lkRouted) history.replaceState(null, '', location.pathname + location.search);
+  const anchors = lkAnchors();
+  let html = anchors.length ? section(anchors) : '';
+  if (state.screen === 'home' || state.screen === 'about') html += constellation(anchors[0] || 'accueil');
+  if (html) main.insertAdjacentHTML('beforeend', html);
+  placeRetour();
+}
+function route() {
+  if (!location.hash.startsWith('#/')) return false;
+  noteRetour();
+  const parts = parseHash().parts;
+  const [view, id] = parts;
+  state.fiche = null;
+  const chap = /^ch[1235]$/.test(view) ? contentFor(view) : null;
+  if (chap) {
+    const n = Number(id);
+    const tilesPage = chap.pages.find((p) => p.kind === 'tiles');
+    if (id && Number.isInteger(n) && chap.pages[n - 1]) state.fiche = { kind: 'chap', ch: view, page: n - 1 };
+    else if (id && tilesPage && tilesPage.tiles.some((t) => t.id === id)) state.fiche = { kind: 'chap', ch: view, tile: id };
+    else if (!id) state.fiche = { kind: 'chap', ch: view, page: null };
+  } else if (view === 'ch4' && !id) state.fiche = { kind: 'axiomes' };
+  else if ((view === 'ch4' && PROOFS.some((p) => p.id === id)) || (view === 'libre' && BONUS_PROOFS.some((p) => p.id === id))) state.fiche = { kind: 'proof', id };
+  if (state.fiche) {
+    state.fiche.anchor = parts.slice(0, 2).join('/');
+    state.screen = 'fiche';
+  } else state.screen = 'home';
+  state.message = '';
+  lkRouted = state.screen;
+  return true;
+}
+
 /* ---------- rendu ---------- */
 
 function render({ dir = null } = {}) {
@@ -1123,7 +1283,9 @@ function render({ dir = null } = {}) {
   else if (state.screen === 'proof') renderProof(main);
   else if (state.screen === 'badges') renderBadges(main);
   else if (state.screen === 'about') renderAbout(main);
+  else if (state.screen === 'fiche') renderFiche(main);
   app.append(main);
+  liensAfterRender(main);
   if (dir) {
     window.scrollTo(0, 0);
     motion.screenEnter(main, dir);
@@ -1182,6 +1344,17 @@ function playFx(fx) {
 
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
+  // Mise à jour : si la nouvelle version prend la main juste après l’ouverture, on recharge une fois
+  // (sinon le premier affichage peut rester sur l’ancienne version).
+  const t0 = performance.now();
+  if (navigator.serviceWorker.controller) {
+    let done = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (done || performance.now() - t0 > 15000) return;
+      done = true;
+      location.reload();
+    });
+  }
   navigator.serviceWorker.register(`./sw.js?v=${APP_VERSION}`).catch(() => {});
 }
 
@@ -1210,7 +1383,12 @@ function boot() {
     t = setTimeout(() => redrawTree && redrawTree(), 80);
   });
   document.fonts?.ready?.then(() => redrawTree && redrawTree());
+  initLiens({ app: 'lt', header: 'header.topbar' });
+  route();
   render();
+  addEventListener('hashchange', () => {
+    if (route()) render({ dir: 'forward' });
+  });
   registerSW();
 }
 
