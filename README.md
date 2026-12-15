@@ -37,7 +37,7 @@ Code et textes originaux de ce jeu. **Ne copie pas** `dmoews/logic-theorist` ni 
 
 ## Sauvegarde
 
-`localStorage` clé `lt.camille.v1` (progression conservée ; réglages son / animations / mode ajoutés en v9 avec valeurs par défaut ; les saves v2 de l’ère 3D sont migrées). PWA avec service worker versionné (`lt-camille-v11`) et modules versionnés par import map.
+`localStorage` clé `lt.camille.v1` (progression conservée ; réglages son / animations / mode ajoutés en v9 avec valeurs par défaut ; les saves v2 de l’ère 3D sont migrées). PWA avec service worker versionné (`lt-camille-v12`) et modules versionnés par import map.
 
 ## Liens entre les 3 applis de Camille (lt-camille-v11)
 
@@ -49,6 +49,11 @@ Les 3 applis (Atelier Logique, L’atelier des preuves, Logic Theorist · Camill
 - pied de page commun « Les 3 applis de Camille » ;
 - `liens.json`, `js/liens.js` et `liens.css` sont dans le cache du service worker (hors ligne, aucune requête externe).
 
-Tests : `node tests/liens.mjs` (tous les liens dans les deux sens, puce retour, sauvegarde intacte, glisser, clair/sombre) et `node tests/offline.mjs` (hors ligne). Ils utilisent `playwright-core` et `/usr/bin/google-chrome`, avec un serveur statique sur le dossier parent des 3 dépôts (racine `http://127.0.0.1:38791/` par défaut, ou en argument : `node tests/liens.mjs https://passcool17.github.io/`).
+Tests : `node tests/liens.mjs` (tous les liens dans les deux sens, puce retour, sauvegarde intacte, glisser, clair/sombre) , `node tests/offline.mjs` (hors ligne) et `node tests/retour.mjs` (pastille de retour qui ne cache aucun contrôle, PL5 seulement après la preuve). Ils utilisent `playwright-core` et `/usr/bin/google-chrome`, avec un serveur statique sur le dossier parent des 3 dépôts (racine `http://127.0.0.1:38791/` par défaut, ou en argument : `node tests/liens.mjs https://passcool17.github.io/`).
 
 Ajout sans changement de jeu : un lien vers un chapitre ou une preuve ouvre une fiche en lecture seule (« Fiche à lire ») ; ce qui est verrouillé reste verrouillé et la sauvegarde lt.camille.v1 n’est jamais modifiée par un lien.
+
+### Correctifs QA du 14 déc. 2026 (lt-camille-v12)
+
+- La pastille « ← Retour à … » est maintenant dans une bande collée sous la barre du haut, dans le flux de la page : elle pousse le contenu et ne se pose plus sur un bouton (vérifié en portrait 412x915 et en paysage 915x412, avec elementFromPoint sur tous les contrôles, par tests/retour.mjs). L’élément visé arrive juste sous la bande.
+- Le lien vers le même théorème dans L’atelier des preuves (PL5) n’apparaît que sur une preuve résolue, aussi sur la fiche à lire.

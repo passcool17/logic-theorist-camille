@@ -45,7 +45,7 @@ import { renderTree } from './ui/treeview.js';
 import { installAudioLifecycle, configureAudio, sfx, audioState } from './audio.js';
 import * as motion from './ui/motion.js';
 
-const APP_VERSION = 'lt-camille-v11';
+const APP_VERSION = 'lt-camille-v12';
 const RULES = ['substitution', 'detachment', 'chain'];
 
 let state = {
@@ -1235,7 +1235,10 @@ function liensAfterRender(main) {
   // Sortie de l'écran ouvert par le lien : on nettoie l'adresse (un rechargement repart de l'accueil).
   if (location.hash.startsWith('#/') && state.screen !== lkRouted) history.replaceState(null, '', location.pathname + location.search);
   const anchors = lkAnchors();
-  let html = anchors.length ? section(anchors) : '';
+  // Lien PL5 (même théorème dans l’atelier des preuves) : seulement une fois la preuve résolue, comme sur l’écran de preuve.
+  const f = state.screen === 'fiche' ? state.fiche : null;
+  const skip = f && f.kind === 'proof' && !state.save.proofs[f.id] ? (l) => /^PL5-/.test(l.id) : null;
+  let html = anchors.length ? section(anchors, undefined, skip) : '';
   if (state.screen === 'home' || state.screen === 'about') html += constellation(anchors[0] || 'accueil');
   if (html) main.insertAdjacentHTML('beforeend', html);
   placeRetour();
