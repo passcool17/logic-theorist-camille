@@ -37,7 +37,7 @@ Code et textes originaux de ce jeu. **Ne copie pas** `dmoews/logic-theorist` ni 
 
 ## Sauvegarde
 
-`localStorage` clé `lt.camille.v1` (progression conservée ; réglages son / animations / mode ajoutés en v9 avec valeurs par défaut ; les saves v2 de l’ère 3D sont migrées). PWA avec service worker versionné (`lt-camille-v12`) et modules versionnés par import map.
+`localStorage` clé `lt.camille.v1` (progression conservée ; réglages son / animations / mode ajoutés en v9 avec valeurs par défaut ; les saves v2 de l’ère 3D sont migrées). PWA avec service worker versionné (`lt-camille-v13`) et modules versionnés par import map.
 
 ## Liens entre les 3 applis de Camille (lt-camille-v11)
 
@@ -57,3 +57,8 @@ Ajout sans changement de jeu : un lien vers un chapitre ou une preuve ouvre une 
 
 - La pastille « ← Retour à … » est maintenant dans une bande collée sous la barre du haut, dans le flux de la page : elle pousse le contenu et ne se pose plus sur un bouton (vérifié en portrait 412x915 et en paysage 915x412, avec elementFromPoint sur tous les contrôles, par tests/retour.mjs). L’élément visé arrive juste sous la bande.
 - Le lien vers le même théorème dans L’atelier des preuves (PL5) n’apparaît que sur une preuve résolue, aussi sur la fiche à lire.
+
+### Correctifs du 14 déc. 2026, soir (lt-camille-v13)
+
+- À l'arrivée d'un lien, l'élément visé est placé sous la barre du haut et la bande de retour d'après leur hauteur réelle (mesurée), puis revérifié à 0,45 s, 1 s et 1,8 s si la page bouge encore (sauf si l'utilisateur a déjà fait défiler).
+- Service worker : il n'efface que ses propres anciens caches. Les très vieux service workers (avant les liens) effacent encore les caches des autres applis du site tant qu'ils ne sont pas remplacés ; la nouvelle version les remplace à la première visite (voir tests/old-sw.mjs).

@@ -45,7 +45,7 @@ import { renderTree } from './ui/treeview.js';
 import { installAudioLifecycle, configureAudio, sfx, audioState } from './audio.js';
 import * as motion from './ui/motion.js';
 
-const APP_VERSION = 'lt-camille-v12';
+const APP_VERSION = 'lt-camille-v13';
 const RULES = ['substitution', 'detachment', 'chain'];
 
 let state = {
